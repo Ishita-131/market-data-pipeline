@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars (which git ignores) and fill in your project ID
+project_id = "your-project-id"

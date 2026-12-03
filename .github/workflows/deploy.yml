@@ -1,0 +1,77 @@
+name: Deploy
+
+# Builds the container, pushes it to Artifact Registry and points the three
+# Cloud Run jobs at it. Authentication uses Workload Identity Federation, so
+# no service account key is stored in GitHub.
+#
+# The deploy job is skipped until the repository variables exist
+# (GCP_PROJECT_ID, GCP_REGION, WIF_PROVIDER, DEPLOYER_SA). Terraform prints
+# their values: terraform output github_actions_variables
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "pipeline/**"
+      - "Dockerfile"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - run: pytest
+
+  deploy:
+    name: Build, push and deploy
+    needs: test
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # lets the job request a GitHub OIDC token
+    env:
+      REGION: ${{ vars.GCP_REGION }}
+      IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/market-data/pipeline:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud (keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Build and push the image
+        run: |
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker build -t "${IMAGE}" .
+          docker push "${IMAGE}"
+
+      - name: Point the Cloud Run jobs at the new image
+        run: |
+          for job in market-data-ecb-fx market-data-uk-macro market-data-stock-prices; do
+            gcloud run jobs update "${job}" --image "${IMAGE}" --region "${REGION}" --quiet
+          done

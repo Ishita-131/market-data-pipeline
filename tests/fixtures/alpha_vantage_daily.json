@@ -1,0 +1,13 @@
+{
+  "Meta Data": {
+    "1. Information": "Daily Prices (open, high, low, close) and Volumes",
+    "2. Symbol": "LLOY.LON",
+    "3. Last Refreshed": "2026-12-02",
+    "4. Output Size": "Compact",
+    "5. Time Zone": "US/Eastern"
+  },
+  "Time Series (Daily)": {
+    "2026-12-02": {"1. open": "64.10", "2. high": "65.02", "3. low": "63.88", "4. close": "64.76", "5. volume": "151234567"},
+    "2026-12-01": {"1. open": "63.50", "2. high": "64.20", "3. low": "63.10", "4. close": "64.00", "5. volume": "132000000"}
+  }
+}
